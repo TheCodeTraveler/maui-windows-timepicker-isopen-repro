@@ -16,7 +16,9 @@ public sealed record ReproCase(string Name, PickerKind Picker, bool AppliesWorka
 		{
 			["manual"] => new(name, picker, AppliesWorkaround: false, Scenario: null),
 			["workaround"] => new(name, picker, AppliesWorkaround: true, Scenario: null),
-			["time" or "date" or "workaround", "escape" or "outside-click" or "click" or "close"] => new(name, picker, AppliesWorkaround: parts[0] is "workaround", Scenario: parts[1]),
+			["time" or "date" or "workaround", "escape" or "outside-click" or "click" or "close"] or
+			["time" or "workaround", "choose" or "open-at-start"] or
+			["workaround", "alt-down" or "next-on-selected" or "next-on-closed"] => new(name, picker, AppliesWorkaround: parts[0] is "workaround", Scenario: parts[1]),
 			_ => throw new InvalidOperationException($"Unknown REPRO_CASE: {name}")
 		};
 	}

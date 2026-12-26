@@ -79,45 +79,108 @@ public class MainPage : ContentPage
 	void ShowAutomatedRun(string scenario)
 	{
 		var picker = TrackedPicker.Create(ReproCase.Current.Picker);
-		Content = new VerticalStackLayout { Padding = 40, Children = { picker.View } };
+		var layout = new VerticalStackLayout { Padding = 40, Spacing = 20, Children = { picker.View } };
+		Content = layout;
 		Loaded += OnPageLoaded;
+
+		if (scenario is "open-at-start")
+		{
+			picker.IsOpen = true;
+		}
 
 		async void OnPageLoaded(object? sender, EventArgs e)
 		{
 			Loaded -= OnPageLoaded;
+			ReproLog.Write("WINDOW");
 			await Task.Delay(settleTime);
-			await RunScenario(scenario, picker);
+			await RunScenario(scenario, picker, layout);
 			ReproLog.Write("DONE");
 			Environment.Exit(0);
 		}
 	}
 
-	async Task RunScenario(string scenario, TrackedPicker picker)
+	Task RunScenario(string scenario, TrackedPicker picker, Layout layout) => scenario switch
 	{
-		if (scenario is "click")
-		{
-			ReproLog.Write($"CLICK {NativeWindow.FindCenterOnScreen(this, picker.View)}");
-			await Record(picker, "after-click");
-			ReproLog.Write("KEY ESC");
-			await Record(picker, "after-dismiss");
-			return;
-		}
+		"escape" => OpenAndDismiss(picker, "KEYS ESC"),
+		"outside-click" => OpenAndDismiss(picker, $"CLICK {NativeWindow.FindPointOutsidePopup(this, picker.View)}"),
+		"click" => OpenWithInput(picker, $"CLICK {NativeWindow.FindCenterOnScreen(this, picker.View)}", "after-click"),
+		"alt-down" => OpenWithAltDown(picker),
+		"close" => OpenAndClose(picker),
+		"choose" => OpenAndChooseTime(picker),
+		"open-at-start" => DismissClockOpenedAtStart(picker),
+		"next-on-selected" => ChooseTimeAndOpenNextPicker(picker, layout, static (timePicker, openNextPicker) => timePicker.TimeSelected += (_, _) => openNextPicker()),
+		"next-on-closed" => ChooseTimeAndOpenNextPicker(picker, layout, static (timePicker, openNextPicker) => timePicker.Closed += (_, _) => openNextPicker()),
+		_ => throw new InvalidOperationException($"Unknown scenario: {scenario}")
+	};
 
+	static async Task OpenAndDismiss(TrackedPicker picker, string dismissInput)
+	{
 		picker.IsOpen = true;
 		await Record(picker, "opened-from-code");
 
-		if (scenario is "close")
-		{
-			picker.IsOpen = false;
-			await Record(picker, "after-close");
-			return;
-		}
-
-		ReproLog.Write(scenario is "escape" ? "KEY ESC" : $"CLICK {NativeWindow.FindPointOutsidePopup(this, picker.View)}");
+		ReproLog.Write(dismissInput);
 		await Record(picker, "after-dismiss");
 
 		picker.IsOpen = true;
 		await Record(picker, "opened-again");
+	}
+
+	static async Task OpenWithInput(TrackedPicker picker, string openInput, string openedStage)
+	{
+		ReproLog.Write(openInput);
+		await Record(picker, openedStage);
+
+		ReproLog.Write("KEYS ESC");
+		await Record(picker, "after-dismiss");
+	}
+
+	static Task OpenWithAltDown(TrackedPicker picker)
+	{
+		picker.View.Focus();
+		return OpenWithInput(picker, "KEYS ALT+DOWN", "after-alt-down");
+	}
+
+	static async Task OpenAndClose(TrackedPicker picker)
+	{
+		picker.IsOpen = true;
+		await Record(picker, "opened-from-code");
+
+		picker.IsOpen = false;
+		await Record(picker, "after-close");
+
+		picker.IsOpen = true;
+		await Record(picker, "opened-again");
+	}
+
+	static async Task OpenAndChooseTime(TrackedPicker picker)
+	{
+		picker.IsOpen = true;
+		await Record(picker, "opened-from-code");
+
+		ReproLog.Write("KEYS DOWN,ENTER");
+		await Record(picker, "after-choose");
+	}
+
+	static async Task DismissClockOpenedAtStart(TrackedPicker picker)
+	{
+		await Record(picker, "opened-at-start");
+
+		ReproLog.Write("KEYS ESC");
+		await Record(picker, "after-dismiss");
+	}
+
+	// For example a start and an end time: choosing the first one opens the second one
+	static async Task ChooseTimeAndOpenNextPicker(TrackedPicker picker, Layout layout, Action<TimePicker, Action> subscribe)
+	{
+		var nextPicker = TrackedPicker.Create(PickerKind.TimePicker);
+		layout.Add(nextPicker.View);
+		subscribe((TimePicker)picker.View, () => nextPicker.IsOpen = true);
+
+		await OpenAndChooseTime(picker);
+		await Record(nextPicker, "next-picker-opened");
+
+		ReproLog.Write("KEYS ESC");
+		await Record(nextPicker, "next-picker-after-dismiss");
 	}
 
 	static async Task Record(TrackedPicker picker, string stage)

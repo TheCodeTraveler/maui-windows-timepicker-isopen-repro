@@ -51,10 +51,16 @@ function Set-AppForeground($process) {
     }
 }
 
-function Send-Escape($process, $log, $case) {
+$sendKeysNames = @{ 'ESC' = '{ESC}'; 'DOWN' = '{DOWN}'; 'ENTER' = '{ENTER}'; 'ALT+DOWN' = '%{DOWN}' }
+
+function Send-Keys($process, $log, $case, $keys) {
     Set-AppForeground $process
-    Add-Content $log "REPRO $case SCRIPT sends Escape, app in front: $(Test-AppForeground $process)"
-    [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+    Add-Content $log "REPRO $case SCRIPT sends $keys, app in front: $(Test-AppForeground $process)"
+    foreach ($key in $keys -split ',') {
+        [System.Windows.Forms.SendKeys]::SendWait($sendKeysNames[$key])
+        # The clock scrolls to the next number before it is selected
+        Start-Sleep -Milliseconds 700
+    }
 }
 
 function Send-Click($process, $log, $case, $x, $y) {
@@ -82,7 +88,8 @@ function Invoke-Case($case) {
         $lines = @(Get-Content $log)
         for (; $read -lt $lines.Count; $read++) {
             if ($lines[$read] -match '^REPRO \S+ PICTURE (\S+)') { Start-Sleep -Milliseconds 500; Save-Screen "$case-$($Matches[1])" }
-            elseif ($lines[$read] -match '^REPRO \S+ KEY ESC') { Send-Escape $process $log $case }
+            elseif ($lines[$read] -match '^REPRO \S+ WINDOW') { Set-AppForeground $process }
+            elseif ($lines[$read] -match '^REPRO \S+ KEYS (\S+)') { Send-Keys $process $log $case $Matches[1] }
             elseif ($lines[$read] -match '^REPRO \S+ CLICK (-?\d+) (-?\d+)') { Send-Click $process $log $case ([int]$Matches[1]) ([int]$Matches[2]) }
         }
         Start-Sleep -Milliseconds 200
@@ -106,6 +113,9 @@ try {
         foreach ($scenario in 'escape', 'outside-click', 'click', 'close') {
             Invoke-Case "$picker-$scenario"
         }
+    }
+    foreach ($case in 'time-choose', 'time-open-at-start', 'workaround-choose', 'workaround-open-at-start', 'workaround-alt-down', 'workaround-next-on-selected', 'workaround-next-on-closed') {
+        Invoke-Case $case
     }
 }
 finally {

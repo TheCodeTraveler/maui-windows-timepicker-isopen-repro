@@ -27,31 +27,41 @@ The page has a `TimePicker` and a `DatePicker`. Under each one, `IsOpen`, the `O
 | Click the picker itself | `IsOpen` true, `Opened` raised | `IsOpen` stays false, `Opened` not raised |
 | Click **IsOpen = true, then false after 3 seconds** | Closes | `Closed` raised, clock stays open |
 
-Restart the app between rows.
+Restart the app before each of the last two rows.
 
 ## Workaround
 
-[`TimePickerWorkaround.cs`](Platforms/Windows/TimePickerWorkaround.cs) follows the button that shows the clock and the clock's popup. To see it, set `REPRO_CASE` before starting the app:
+[`TimePickerWorkaroundHandler.cs`](Platforms/Windows/TimePickerWorkaroundHandler.cs) is a `TimePickerHandler` that finds the clock's popup when the focus moves from the picker to the clock. Copy it into the app and register it in `CreateMauiApp`:
+
+```csharp
+#if WINDOWS
+builder.ConfigureMauiHandlers(static handlers => handlers.AddHandler<TimePicker, TimePickerWorkaroundHandler>());
+#endif
+```
+
+To see it here, set `REPRO_CASE` before starting the app:
 
 ```powershell
 $env:REPRO_CASE = 'workaround'
 .\bin\Release\net11.0-windows10.0.19041.0\win-x64\TimePickerRepro.exe
 ```
 
-It relies on the control's template (a part named `FlyoutButton`). It doesn't cover Alt+Up and Alt+Down, which open the clock without clicking that button.
-
 ## Automated run
 
-[The workflow](.github/workflows/repro.yml) runs on a GitHub `windows-latest` runner, at UTC and `en-US`. It runs four cases for `TimePicker`, `DatePicker` (control) and `TimePicker` with the workaround:
+[The workflow](.github/workflows/repro.yml) runs on a GitHub `windows-latest` runner, at UTC and `en-US`. "Yes" means that the case runs for that control:
 
-| Case | Steps |
-| --- | --- |
-| `escape` | `IsOpen = true`, Escape, `IsOpen = true` |
-| `outside-click` | `IsOpen = true`, click outside, `IsOpen = true` |
-| `click` | Click the picker, Escape |
-| `close` | `IsOpen = true`, `IsOpen = false` |
+| Case | Steps | `TimePicker` | `DatePicker` (control) | Workaround |
+| --- | --- | --- | --- | --- |
+| `escape` | `IsOpen = true`, Escape, `IsOpen = true` | yes | yes | yes |
+| `outside-click` | `IsOpen = true`, click outside, `IsOpen = true` | yes | yes | yes |
+| `click` | Click the picker, Escape | yes | yes | yes |
+| `close` | `IsOpen = true`, `IsOpen = false`, `IsOpen = true` | yes | yes | yes |
+| `choose` | `IsOpen = true`, choose a time with Down and Enter | yes | | yes |
+| `open-at-start` | `IsOpen = true` before the page shows, Escape | yes | | yes |
+| `alt-down` | Focus the picker, Alt+Down, Escape | | | yes |
+| `next-on-selected`, `next-on-closed` | Choose a time. The first picker's `TimeSelected` or `Closed` opens a second `TimePicker`. Escape | | | yes |
 
-Each case runs in its own app. The script sends the real Escape key and mouse clicks. The run is green only when `TimePicker` shows the bug, `DatePicker` is clean and the workaround makes `TimePicker` behave like `DatePicker`.
+Each case runs in its own app. The script sends real keys and mouse clicks. The run is green only when `TimePicker` shows the bug, `DatePicker` is clean and the workaround makes `TimePicker` behave like `DatePicker`.
 
 It uploads each case's log, pictures of the screen and the package versions.
 

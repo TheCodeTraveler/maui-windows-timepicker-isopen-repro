@@ -4,12 +4,14 @@ public static class MauiProgram
 {
 	public static MauiApp CreateMauiApp()
 	{
+		var builder = MauiApp.CreateBuilder().UseMauiApp<App>();
+
 		if (ReproCase.Current.AppliesWorkaround)
 		{
-			TimePickerWorkaround.Apply();
+			builder.ConfigureMauiHandlers(static handlers => handlers.AddHandler<TimePicker, TimePickerWorkaroundHandler>());
 		}
 
-		return MauiApp.CreateBuilder().UseMauiApp<App>().Build();
+		return builder.Build();
 	}
 }
 
