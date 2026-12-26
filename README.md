@@ -8,6 +8,8 @@ timePicker.IsOpen = true;   // opens nothing
 
 `IsOpen` also stays `false` when the user clicks the picker, and `IsOpen = false` raises `Closed` but leaves the clock open. `DatePicker` does all of this right.
 
+Reported as https://github.com/dotnet/maui/issues/42478.
+
 ## Run it
 
 On Windows, with the .NET 11.0.100 SDK or a later patch:
