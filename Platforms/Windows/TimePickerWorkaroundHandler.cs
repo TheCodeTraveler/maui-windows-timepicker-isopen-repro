@@ -3,7 +3,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 using PlatformTimePicker = Microsoft.UI.Xaml.Controls.TimePicker;
 
 namespace TimePickerRepro;
@@ -50,10 +49,10 @@ sealed class TimePickerWorkaroundHandler : TimePickerHandler
 		}
 	}
 
-	// WinUI's TimePicker has no Opened event, but the focus moves from it to its clock when the clock opens
+	// WinUI's TimePicker has no Opened event, but the focus moves from it to the popup of its clock when the clock opens
 	void OnLosingFocus(UIElement sender, LosingFocusEventArgs e)
 	{
-		if (FindClockWithElement(e.NewFocusedElement) is Popup openClock)
+		if (e.NewFocusedElement is Popup { Child: TimePickerFlyoutPresenter } openClock)
 		{
 			StopFollowingClock();
 			clockPopup = openClock;
@@ -83,17 +82,5 @@ sealed class TimePickerWorkaroundHandler : TimePickerHandler
 			clockPopup.Closed -= OnClockClosed;
 			clockPopup = null;
 		}
-	}
-
-	static Popup? FindClockWithElement(DependencyObject? element)
-	{
-		while (element is not null and not TimePickerFlyoutPresenter)
-		{
-			element = VisualTreeHelper.GetParent(element);
-		}
-
-		return element is TimePickerFlyoutPresenter { XamlRoot: XamlRoot xamlRoot } clock
-			? VisualTreeHelper.GetOpenPopupsForXamlRoot(xamlRoot).FirstOrDefault(popup => popup.Child == clock)
-			: null;
 	}
 }
