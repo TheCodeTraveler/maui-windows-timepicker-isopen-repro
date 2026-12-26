@@ -2,6 +2,7 @@ using Microsoft.Maui.Handlers;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using PlatformTimePicker = Microsoft.UI.Xaml.Controls.TimePicker;
 
@@ -24,11 +25,13 @@ sealed class TimePickerWorkaroundHandler : TimePickerHandler
 	protected override void ConnectHandler(PlatformTimePicker platformView)
 	{
 		base.ConnectHandler(platformView);
+		platformView.LosingFocus += OnLosingFocus;
 		platformView.LostFocus += OnLostFocus;
 	}
 
 	protected override void DisconnectHandler(PlatformTimePicker platformView)
 	{
+		platformView.LosingFocus -= OnLosingFocus;
 		platformView.LostFocus -= OnLostFocus;
 		StopFollowingClock();
 		base.DisconnectHandler(platformView);
@@ -48,12 +51,21 @@ sealed class TimePickerWorkaroundHandler : TimePickerHandler
 	}
 
 	// WinUI's TimePicker has no Opened event, but the focus moves from it to its clock when the clock opens
-	void OnLostFocus(object sender, RoutedEventArgs e)
+	void OnLosingFocus(UIElement sender, LosingFocusEventArgs e)
 	{
-		if (clockPopup is null && FindOpenClock((UIElement)sender) is Popup openClock)
+		if (FindClockWithElement(e.NewFocusedElement) is Popup openClock)
 		{
+			StopFollowingClock();
 			clockPopup = openClock;
 			clockPopup.Closed += OnClockClosed;
+		}
+	}
+
+	// Raised after the focus has moved, so that the app's Opened handler can move it again
+	void OnLostFocus(object sender, RoutedEventArgs e)
+	{
+		if (clockPopup is not null)
+		{
 			VirtualView.IsOpen = true;
 		}
 	}
@@ -73,9 +85,15 @@ sealed class TimePickerWorkaroundHandler : TimePickerHandler
 		}
 	}
 
-	// A page that closes can take the focus away after the control has lost its XamlRoot
-	static Popup? FindOpenClock(UIElement platformView) =>
-		platformView.XamlRoot is XamlRoot xamlRoot
-			? VisualTreeHelper.GetOpenPopupsForXamlRoot(xamlRoot).FirstOrDefault(static popup => popup.Child is TimePickerFlyoutPresenter)
+	static Popup? FindClockWithElement(DependencyObject? element)
+	{
+		while (element is not null and not TimePickerFlyoutPresenter)
+		{
+			element = VisualTreeHelper.GetParent(element);
+		}
+
+		return element is TimePickerFlyoutPresenter { XamlRoot: XamlRoot xamlRoot } clock
+			? VisualTreeHelper.GetOpenPopupsForXamlRoot(xamlRoot).FirstOrDefault(popup => popup.Child == clock)
 			: null;
+	}
 }
